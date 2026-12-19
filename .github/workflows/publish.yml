@@ -1,0 +1,50 @@
+name: Publish Gradovia Academy
+# Builds the public site from the private source (read-only key). Paid chapters are not part of it.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '13 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: amanmehta1352/Gradovia-Academy-source
+          ref: released
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: src
+      - name: Robot status counts
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: amanmehta1352/Gradovia-Academy-source
+          ref: status
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: st
+      - name: Build
+        run: |
+          set -euo pipefail
+          python3 src/tools/build_site.py "$RUNNER_TEMP/site/public"
+          mkdir -p "$RUNNER_TEMP/site/public/status"
+          cp st/*.json "$RUNNER_TEMP/site/public/status/" 2>/dev/null || true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site/public
+      - id: deploy
+        uses: actions/deploy-pages@v4
